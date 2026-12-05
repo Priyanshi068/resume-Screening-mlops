@@ -1,0 +1,8 @@
+Role: Junior MLOps & Python ML Engineer
+Responsibilities:
+- Build and deploy NLP and Machine Learning pipelines using Python, Scikit-learn, Pandas, and NumPy.
+- Extract text from PDFs with PyPDF2 and perform text preprocessing with NLTK.
+- Track experiments using MLflow and serialize trained models with Joblib.
+- Deploy REST APIs with FastAPI and build interactive dashboards with Streamlit.
+- Containerize applications using Docker and maintain code with Git and pytest.
+Required Skills: Python, Scikit-learn, Pandas, NumPy, NLP, TF-IDF, PyPDF2, FastAPI, Streamlit, MLflow, Joblib, Docker, Git, Testing, MySQL, PyTorch.

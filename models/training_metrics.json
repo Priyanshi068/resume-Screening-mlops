@@ -1,0 +1,22 @@
+{
+  "accuracy": 0.8333,
+  "precision_weighted": 0.7222,
+  "recall_weighted": 0.8333,
+  "f1_weighted": 0.7667,
+  "num_samples": 48,
+  "num_train": 36,
+  "num_test": 12,
+  "num_categories": 6,
+  "dataset_path": "resumes_sample.csv",
+  "categories": [
+    "Data Science",
+    "DevOps Engineer",
+    "Java Developer",
+    "MLOps Engineer",
+    "Python Developer",
+    "Web Developer"
+  ],
+  "model_type": "LogisticRegression + TfidfVectorizer",
+  "trained_at": "2026-12-05T18:23:31.486097+00:00",
+  "mlflow_run_id": "6f1a605f2cb241e09c865120ec73e2f9"
+}

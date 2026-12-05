@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# MLflow & Logs (keep directory structure, ignore local run artifacts)
+mlruns/
+mlartifacts/
+*.db
+logs/*.jsonl
+logs/*.log
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.egg-info/
+.pytest_cache/
+
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+kaggle.json

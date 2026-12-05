@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.git/
+mlruns/
+logs/
+.pytest_cache/
+tests/
+idea.txt/
