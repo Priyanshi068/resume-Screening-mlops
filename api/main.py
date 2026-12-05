@@ -1,5 +1,11 @@
 """FastAPI REST API for Resume Screening, Batch Ranking, LLM Reasoning, and LLMOps."""
+import os
+import sys
+from pathlib import Path
 
+ROOT_DIR = str(Path(_file_).resolve().parent.parent)
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
 import json
 import time
 from typing import List, Optional
