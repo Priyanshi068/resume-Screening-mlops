@@ -1,9 +1,14 @@
-[tool.pytest.ini_options]
-pythonpath = ["."]
-testpaths = ["tests"]
+
 [project]
+name = "resume-screening-mlops"
+version = "1.0.0"
+requires-python = ">=3.10"
 dependencies = [
     "fastapi",
     "uvicorn",
     "python-multipart",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
