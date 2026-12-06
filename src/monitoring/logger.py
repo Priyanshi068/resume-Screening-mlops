@@ -8,9 +8,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
-import mlflow
-
 from src.config import (
+    CHAT_LOG_PATH,
+    CHAT_PROMPT_VERSION,
+    IS_VERCEL,
     LOGS_DIR,
     MLFLOW_LLM_EXPERIMENT_NAME,
     MLRUNS_DIR,
@@ -18,16 +19,18 @@ from src.config import (
     PROMPT_VERSION,
 )
 
-LOGS_DIR.mkdir(parents=True, exist_ok=True)
-
 app_logger = logging.getLogger("resume_screening")
 if not app_logger.handlers:
     app_logger.setLevel(logging.INFO)
     formatter = logging.Formatter("%(asctime)s | %(levelname)s | %(message)s")
 
-    file_handler = logging.FileHandler(LOGS_DIR / "app.log", encoding="utf-8")
-    file_handler.setFormatter(formatter)
-    app_logger.addHandler(file_handler)
+    try:
+        LOGS_DIR.mkdir(parents=True, exist_ok=True)
+        file_handler = logging.FileHandler(LOGS_DIR / "app.log", encoding="utf-8")
+        file_handler.setFormatter(formatter)
+        app_logger.addHandler(file_handler)
+    except OSError:
+        pass
 
     stream_handler = logging.StreamHandler()
     stream_handler.setFormatter(formatter)
@@ -87,12 +90,14 @@ def track_llm_run_in_mlflow(
     source: str = "api",
 ) -> str | None:
     """Log aggregate LLMOps metrics, model name, and prompt version to MLflow SQLite."""
-    if not results:
+    if not results or IS_VERCEL:
         return None
     if os.getenv("ENABLE_MLFLOW_LLM_TRACKING", "true").strip().lower() == "false":
         return None
 
     try:
+        import mlflow
+
         MLRUNS_DIR.mkdir(parents=True, exist_ok=True)
         mlflow_db = MLRUNS_DIR / "mlflow.db"
         mlflow.set_tracking_uri(f"sqlite:///{mlflow_db.as_posix()}")
@@ -159,6 +164,7 @@ def get_monitoring_summary(
         "drift_skills_seen": {},
         "category_counts": {},
         "recent_predictions": [],
+        "chat_monitoring": get_chat_monitoring_summary(recent_limit=recent_limit),
     }
     if not log_path.exists():
         return empty_summary
@@ -223,4 +229,76 @@ def get_monitoring_summary(
         "drift_skills_seen": dict(drift_counter.most_common()),
         "category_counts": category_counts,
         "recent_predictions": list(reversed(records[-recent_limit:])),
+        "chat_monitoring": get_chat_monitoring_summary(recent_limit=recent_limit),
+    }
+
+
+def log_chat_interaction(
+    chat_result: Dict[str, Any],
+    user_message: str,
+    source: str = "api:/chat",
+    log_path: Path = CHAT_LOG_PATH,
+) -> None:
+    """Append one AI Help & Support chatbot interaction record to JSONL."""
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    record = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "source": source,
+        "chat_status": chat_result.get("chat_status", "Fallback"),
+        "llm_model_name": chat_result.get("llm_model_name", "rule_based_faq"),
+        "prompt_version": chat_result.get("prompt_version", CHAT_PROMPT_VERSION),
+        "latency_ms": round(float(chat_result.get("latency_ms", 0.0)), 2),
+        "context_used": bool(chat_result.get("context_used", False)),
+        "message_preview": user_message[:80],
+    }
+    with log_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record) + "\n")
+    app_logger.info(
+        "Chat %s (%s) | latency=%.2fms | context=%s",
+        record["chat_status"],
+        record["llm_model_name"],
+        record["latency_ms"],
+        record["context_used"],
+    )
+
+
+def get_chat_monitoring_summary(
+    log_path: Path = CHAT_LOG_PATH,
+    recent_limit: int = 15,
+) -> Dict[str, Any]:
+    """Compute chatbot latency and Gemini vs Fallback status aggregates."""
+    empty = {
+        "total_chats": 0,
+        "gemini_chats_count": 0,
+        "fallback_chats_count": 0,
+        "avg_chat_latency_ms": 0.0,
+        "recent_chats": [],
+    }
+    if not log_path.exists():
+        return empty
+
+    records: List[Dict[str, Any]] = []
+    with log_path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                records.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+
+    if not records:
+        return empty
+
+    total = len(records)
+    gemini_cnt = sum(1 for r in records if r.get("chat_status") in ("Gemini", "OpenAI"))
+    fallback_cnt = total - gemini_cnt
+    avg_lat = round(sum(r.get("latency_ms", 0.0) for r in records) / total, 2)
+    return {
+        "total_chats": total,
+        "gemini_chats_count": gemini_cnt,
+        "fallback_chats_count": fallback_cnt,
+        "avg_chat_latency_ms": avg_lat,
+        "recent_chats": list(reversed(records[-recent_limit:])),
     }

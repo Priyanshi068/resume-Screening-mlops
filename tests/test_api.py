@@ -18,6 +18,13 @@ def _pdf_bytes(text: str) -> bytes:
 
 
 def test_health_and_sample_endpoints():
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "Resume Screening" in home.text
+
+    fav = client.get("/favicon.ico")
+    assert fav.status_code == 204
+
     health = client.get("/health")
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
@@ -109,3 +116,25 @@ def test_rank_batch_resilient_and_10_samples():
         files=too_many,
     )
     assert over_limit.status_code == 400
+
+
+def test_chat_endpoint_returns_reply_and_logs(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    resp = client.post(
+        "/chat",
+        json={
+            "message": "How to rank 10 resumes at once?",
+            "history": [],
+            "screening_context": None,
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["chat_status"] == "Fallback"
+    assert "10" in body["reply"] or "Candidate Ranking" in body["reply"]
+
+    metrics = client.get("/metrics")
+    assert metrics.status_code == 200
+    assert metrics.json()["monitoring"]["chat_monitoring"]["total_chats"] >= 1

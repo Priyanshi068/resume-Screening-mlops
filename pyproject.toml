@@ -1,3 +1,32 @@
+[project]
+name = "resume-screening-mlops"
+version = "3.0.0"
+description = "Resume Screening and Job Matching System with Evidence Scoring, Batch Ranking, Gemini LLM, and MLOps."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "python-multipart",
+    "python-dotenv",
+    "PyPDF2",
+    "scikit-learn",
+    "numpy",
+    "joblib",
+    "nltk",
+    "requests",
+    "google-genai",
+]
+
+[project.optional-dependencies]
+local = [
+    "streamlit",
+    "mlflow",
+    "pandas",
+    "pytest",
+    "httpx",
+    "fpdf2",
+]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

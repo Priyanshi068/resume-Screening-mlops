@@ -17,6 +17,6 @@
     "Web Developer"
   ],
   "model_type": "LogisticRegression + TfidfVectorizer",
-  "trained_at": "2026-12-05T18:23:31.486097+00:00",
-  "mlflow_run_id": "6f1a605f2cb241e09c865120ec73e2f9"
+  "trained_at": "2026-12-06T06:42:46.139802+00:00",
+  "mlflow_run_id": "d9988935828843c6b0f2347455b3d0d2"
 }

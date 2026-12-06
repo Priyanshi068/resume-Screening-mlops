@@ -1,6 +1,6 @@
 """Pydantic response schemas for FastAPI endpoints."""
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel
 
 
@@ -81,3 +81,24 @@ class HealthResponse(BaseModel):
 class MetricsResponse(BaseModel):
     training_metrics: Dict[str, Any]
     monitoring: Dict[str, Any]
+
+
+class ChatTurn(BaseModel):
+    role: str
+    content: str
+
+
+class ChatRequest(BaseModel):
+    message: str
+    history: List[ChatTurn] = []
+    screening_context: Optional[Dict[str, Any]] = None
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    chat_status: str
+    llm_model_name: str
+    prompt_version: str
+    latency_ms: float
+    context_used: bool
+    fallback_reason: str = ""

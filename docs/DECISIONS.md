@@ -61,3 +61,10 @@ This file records every key architectural and tooling decision so future contrib
 - **Context:** Trainers requested real LLM semantic scoring, fit summaries, evidence/adjacency reasoning, 2 interview questions, and resume improvement tips without breaking offline/free-tier reliability.
 - **Decision:** Add `src/llm/analyzer.py` configurable via `.env` (`GEMINI_API_KEY` via `google-genai`, or `OPENAI_API_KEY` / `OPENAI_BASE_URL`), producing `llm_semantic_v3`. On missing key, timeout, or rate limit (`429`), automatically fall back to deterministic `hybrid_evidence_v2` (`Fallback Mode`) and log `llm_model_name`, `prompt_version`, `llm_latency_ms`, and `llm_status` to both `logs/predictions.jsonl` and MLflow (`resume-screening-llmops`).
 - **Consequences:** Works identically with zero paid keys out-of-the-box and upgrades immediately to live LLM reasoning once `.env` is populated.
+
+## ADR-008: Vercel Python Serverless Compatibility (Slim Runtime Deps + `/tmp` + Web UI at `/`)
+- **Date:** 2026-12-06
+- **Status:** Accepted
+- **Context:** Deploying to Vercel failed with `ModuleNotFoundError: No module named 'dotenv'` because `pyproject.toml` lacked `[project].dependencies`, `requirements.txt` included heavy local-only packages (`mlflow`, `streamlit`, `pandas`, `pyarrow`, `matplotlib`) exceeding Vercel's serverless bundle budget, `logger.py` wrote to read-only `/var/task/logs`, and `/` had no handler.
+- **Decision:** Keep `requirements.txt` and `pyproject.toml` `[project].dependencies` slim for `api/main.py` (moving `streamlit`, `mlflow`, `pandas`, `pytest`, `fpdf2` to `requirements-local.txt`), make `dotenv` optional and `mlflow` lazy-imported, route `LOGS_DIR` to `/tmp/resume_screening/logs` when `VERCEL` is set, add `vercel.json` + `.vercelignore`, and serve a responsive Blue & White Web UI at `GET /`.
+- **Consequences:** `api/main.py` deploys cleanly on Vercel within bundle limits while preserving full local Streamlit + MLflow functionality.

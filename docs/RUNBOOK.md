@@ -4,6 +4,9 @@
 ```powershell
 .\.venv\Scripts\Activate.ps1
 
+# Install slim runtime + local UI/MLflow deps
+pip install -r requirements.txt -r requirements-local.txt
+
 # Generate sample PDFs & sample JD (already generated in data/samples/)
 python -m scripts.generate_samples
 
@@ -48,7 +51,12 @@ docker compose up --build
 - FastAPI Docs: `http://localhost:8000/docs`
 - Streamlit App: `http://localhost:8501`
 
-## 5. Common Troubleshooting
+## 5. Vercel Deployment (FastAPI + Web UI at `/`)
+1. Root `vercel.json` routes all requests to `api/main.py`, and `requirements.txt` / `pyproject.toml` include only slim runtime packages (`python-dotenv`, `fastapi`, `scikit-learn`, `PyPDF2`, `nltk`, `google-genai`).
+2. Add `GEMINI_API_KEY` in **Vercel Project Settings → Environment Variables** (optional — works in Fallback Mode without it).
+3. Push to GitHub (`git push origin main`) or run `vercel --prod`.
+
+## 6. Common Troubleshooting
 - **MLflow FileStore error (`mlflow >= 3.x`)**: Solved by using `sqlite:///mlruns/mlflow.db` in `src/ml/train.py`.
 - **`pytest` import error (`No module named 'src'`)**: Solved by `pythonpath = ["."]` in `pyproject.toml`.
 - **Scanned image PDFs**: `PyPDF2` reads text-based PDFs; scanned image PDFs raise a clear `ValueError` asking for a text-based PDF.

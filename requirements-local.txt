@@ -1,0 +1,6 @@
+streamlit
+mlflow
+pandas
+pytest
+httpx
+fpdf2

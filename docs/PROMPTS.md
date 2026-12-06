@@ -38,3 +38,7 @@ This document preserves the user's original prompt and key instructions so requi
 - Added configurable Gemini (`google-genai`) and OpenAI-compatible LLM integration via `.env` / `.env.example` with automatic `Fallback Mode` (`hybrid_evidence_v2`) when keys are absent or rate-limited.
 - Added semantic match score (`llm_semantic_v3`), 2–3 line Candidate Fit Summary, Evidence & Adjacent Skills reasoning, 2 targeted interview questions, and Resume Improvement Suggestions across Single & 10-PDF Batch flows.
 - Added LLMOps logging (`llm_model_name`, `prompt_version`, `llm_latency_ms`, `llm_status`) to `logs/predictions.jsonl`, MLflow `resume-screening-llmops` tracking, and `baseline_tfidf_v1` vs `llm_semantic_v3` comparison charts/tables in `MLOps & Monitoring`.
+
+## Prompt 6 — AI Help & Support Chatbot + MCP Status Check (2026-12-06)
+- Added `"💬 AI Help & Support"` page (`st.chat_message` + `st.chat_input` + 4 quick starter buttons) and a sidebar Quick AI Helper widget matching the Blue & White UI theme.
+- Added context-aware FastAPI `POST /chat` endpoint (`src/llm/chatbot.py`) powered by Gemini (`gemini-2.5-flash` / `3.5-flash-lite` retry) with rule-based FAQ fallback, plus chat latency & status logging in `logs/chat_logs.jsonl` and `MLOps & Monitoring`.

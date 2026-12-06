@@ -10,23 +10,29 @@ import json
 import time
 from typing import List, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 
 from api.schemas import (
     AnalyzeResponse,
+    ChatRequest,
+    ChatResponse,
     FailedFileEntry,
     HealthResponse,
     MetricsResponse,
     RankBatchResponse,
     RankResponse,
 )
+from api.web_ui import WEB_UI_HTML
 from src.config import CLASSIFIER_PATH, DATA_SAMPLES_DIR, METRICS_PATH, VECTORIZER_PATH
 from src.llm.analyzer import get_llm_status_summary
+from src.llm.chatbot import answer_help_query
 from src.ml.matcher import analyze_resume, rank_resumes
 from src.monitoring.logger import (
     app_logger,
     get_monitoring_summary,
+    log_chat_interaction,
     log_prediction,
     track_llm_run_in_mlflow,
 )
@@ -47,6 +53,18 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def root_home() -> HTMLResponse:
+    """Serve the lightweight Blue-and-White Web UI (ideal for Vercel deployments)."""
+    return HTMLResponse(content=WEB_UI_HTML)
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> Response:
+    """Avoid 404 log noise on favicon requests."""
+    return Response(status_code=204)
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -255,3 +273,20 @@ def metrics_endpoint() -> MetricsResponse:
         training_metrics=training_metrics,
         monitoring=get_monitoring_summary(),
     )
+
+
+@app.post("/chat", response_model=ChatResponse)
+def chat_endpoint(payload: ChatRequest) -> ChatResponse:
+    """Context-aware AI Help & Support chatbot backed by Gemini with FAQ fallback."""
+    try:
+        history = [turn.model_dump() for turn in payload.history]
+        result = answer_help_query(
+            message=payload.message,
+            history=history,
+            screening_context=payload.screening_context,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    log_chat_interaction(result, user_message=payload.message, source="fastapi:/chat")
+    return ChatResponse(**result)

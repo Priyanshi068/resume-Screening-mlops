@@ -21,8 +21,11 @@ flowchart LR
 Resume screening/
 ├── AGENTS.md                        # Harness engineering rules & commands
 ├── README.md                        # Beginner-friendly setup & Hinglish guide
-├── pyproject.toml                   # Pytest configuration
-├── requirements.txt                 # Python dependencies
+├── pyproject.toml                   # Project metadata, Vercel Python deps & pytest config
+├── requirements.txt                 # Slim runtime deps (Vercel FastAPI compatible)
+├── requirements-local.txt           # Local MLOps UI & training deps (Streamlit, MLflow, Pandas)
+├── vercel.json                      # Vercel FastAPI routing configuration
+├── .vercelignore                    # Excludes heavy local/test artifacts from Vercel bundle
 ├── Dockerfile                       # Container image for FastAPI + Streamlit
 ├── docker-compose.yml               # Multi-service orchestration (api + ui)
 ├── .streamlit/config.toml           # Blue & White UI theme configuration
@@ -51,7 +54,8 @@ Resume screening/
 │   ├── config.py                    # Central paths & model settings
 │   ├── llm/
 │   │   ├── __init__.py
-│   │   └── analyzer.py              # Gemini / OpenAI-compatible LLM + Fallback Mode
+│   │   ├── analyzer.py              # Gemini / OpenAI-compatible LLM + Fallback Mode
+│   │   └── chatbot.py               # Context-aware AI Help & Support chatbot + FAQ fallback
 │   ├── pdf/
 │   │   ├── __init__.py
 │   │   └── extractor.py             # PyPDF2 PDF text extraction
@@ -70,6 +74,7 @@ Resume screening/
 ├── api/
 │   ├── __init__.py
 │   ├── schemas.py                   # Pydantic request/response models
+│   ├── web_ui.py                    # Blue & White HTML UI served at GET / (Vercel-ready)
 │   └── main.py                      # FastAPI endpoints
 ├── app/
 │   └── streamlit_app.py             # Blue & White responsive Streamlit UI
@@ -84,9 +89,11 @@ Resume screening/
 ## FastAPI Endpoints (`api/main.py`)
 | Method | Endpoint | Purpose |
 | :--- | :--- | :--- |
+| `GET` | `/` | Blue & White Web UI (Vercel-compatible HTML frontend calling the REST API) |
 | `GET` | `/health` | Service health, classifier readiness, and LLM Active/Fallback status |
 | `GET` | `/sample` | Returns sample resume text & sample JD for demo testing |
 | `POST` | `/analyze` | Analyze single resume (PDF or text) with Hybrid + LLM insights |
 | `POST` | `/rank` | Rank multiple uploaded PDFs/texts against a JD |
 | `POST` | `/rank-batch` | Resiliently rank up to 10 PDFs with evidence, adjacency, LLM reasoning & drift checks |
-| `GET` | `/metrics` | Training metrics + live MLOps/LLMOps (`v1` vs `v2` vs `v3`) & drift summary |
+| `POST` | `/chat` | Context-aware AI Help & Support chatbot backed by Gemini with FAQ fallback |
+| `GET` | `/metrics` | Training metrics + live MLOps/LLMOps (`v1` vs `v2` vs `v3`), chat & drift summary |

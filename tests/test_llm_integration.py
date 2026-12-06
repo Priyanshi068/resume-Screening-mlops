@@ -2,8 +2,15 @@
 
 import json
 
+from src.llm.chatbot import answer_help_query
 from src.ml.matcher import analyze_resume
-from src.monitoring.logger import get_monitoring_summary, log_prediction, track_llm_run_in_mlflow
+from src.monitoring.logger import (
+    get_chat_monitoring_summary,
+    get_monitoring_summary,
+    log_chat_interaction,
+    log_prediction,
+    track_llm_run_in_mlflow,
+)
 
 
 def test_llm_graceful_fallback_without_api_keys(monkeypatch):
@@ -93,3 +100,41 @@ def test_llmops_logging_and_mlflow_tracking(tmp_path, monkeypatch):
 
     run_id = track_llm_run_in_mlflow([res], source="pytest_llmops")
     assert run_id is not None
+
+
+def test_chatbot_gemini_and_context_aware_fallback(tmp_path, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    ctx = {
+        "candidate_name": "Aarav",
+        "match_percentage": 72.5,
+        "evidence_score": 80.0,
+        "proven_skills": ["Python", "Docker"],
+        "listed_only_skills": ["MLflow"],
+        "missing_skills": ["PyTorch"],
+        "resume_improvement_suggestions": ["Add an MLflow tracking project bullet."],
+    }
+
+    fb_reply = answer_help_query("How can I improve my resume match score?", screening_context=ctx)
+    assert fb_reply["chat_status"] == "Fallback"
+    assert fb_reply["context_used"] is True
+    assert "Aarav" in fb_reply["reply"]
+    assert "PyTorch" in fb_reply["reply"]
+
+    chat_log = tmp_path / "chat_logs.jsonl"
+    log_chat_interaction(fb_reply, user_message="How can I improve?", log_path=chat_log)
+    chat_mon = get_chat_monitoring_summary(log_path=chat_log)
+    assert chat_mon["total_chats"] == 1
+    assert chat_mon["fallback_chats_count"] == 1
+
+    # Mock Gemini success
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "dummy-key")
+    monkeypatch.setattr(
+        "src.llm.chatbot._call_gemini",
+        lambda prompt, key, model, response_mime_type=None: ("Evidence scoring checks Projects vs Skills.", model),
+    )
+    ok_reply = answer_help_query("How does Evidence-Backed Scoring work?", screening_context=ctx)
+    assert ok_reply["chat_status"] == "Gemini"
+    assert "Evidence scoring" in ok_reply["reply"]

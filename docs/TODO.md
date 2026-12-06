@@ -53,3 +53,15 @@
 - [x] Log `llm_model_name`, `prompt_version`, `llm_latency_ms`, `llm_status` to `logs/predictions.jsonl` and MLflow (`resume-screening-llmops`)
 - [x] Update Streamlit UI (`LLM Active` vs `Fallback Mode` badge, LLM reasoning panels, `baseline_tfidf_v1` vs `llm_semantic_v3` comparison chart/table)
 - [x] Add `tests/test_llm_integration.py`, update `scripts/verify_harness.py`, run full `pytest -v`, and restart live servers
+
+## Phase 9 — Context-Aware AI Help & Support Chatbot
+- [x] Implement `src/llm/chatbot.py` (project knowledge + latest screening context + Gemini + rule-based FAQ fallback)
+- [x] Add `POST /chat` endpoint and `logs/chat_logs.jsonl` telemetry (`latency_ms`, `chat_status`)
+- [x] Add `"💬 AI Help & Support"` tab (4 quick starter buttons, `st.chat_message`, `st.chat_input`), sidebar Quick AI Helper, and chatbot telemetry panel in Streamlit
+- [x] Sync Harness docs, run `scripts.verify_harness` + `pytest -v`, and verify live Gemini `/analyze` + `/chat` + Streamlit UI
+
+## Phase 10 — Vercel Python Serverless Deployment Fix
+- [x] Split slim API runtime deps (`requirements.txt` + `pyproject.toml` `[project].dependencies`) from `requirements-local.txt` (`streamlit`, `mlflow`, `pandas`, `pytest`, `fpdf2`)
+- [x] Make `dotenv` import optional and route `LOGS_DIR`/`MLRUNS_DIR` to `/tmp/resume_screening` when `VERCEL` env is set (`src/config.py`, `src/monitoring/logger.py`)
+- [x] Add `vercel.json`, `.vercelignore`, and Blue & White interactive Web UI at `GET /` (`api/web_ui.py`) + `GET /favicon.ico`
+- [x] Sync Harness docs, verify `VERCEL=1` cold-start import + `pytest -v`, and commit + push to GitHub (`origin/main`)

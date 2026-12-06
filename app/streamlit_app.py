@@ -18,10 +18,12 @@ if str(ROOT_DIR) not in sys.path:
 from scripts.generate_samples import ensure_10_sample_pdfs
 from src.config import API_URL, DATA_SAMPLES_DIR, METRICS_PATH
 from src.llm.analyzer import get_llm_status_summary
+from src.llm.chatbot import answer_help_query
 from src.ml.matcher import analyze_resume, rank_resumes
 from src.ml.train import train_and_log_model
 from src.monitoring.logger import (
     get_monitoring_summary,
+    log_chat_interaction,
     log_prediction,
     track_llm_run_in_mlflow,
 )
@@ -249,6 +251,42 @@ def show_skill_drift_banner(drift_detected: bool, unknown_skills: List[str]) -> 
         )
 
 
+def run_chat_query(
+    message: str,
+    history: List[Dict[str, str]],
+    screening_context: Dict[str, Any] | None,
+) -> Dict[str, Any]:
+    """Send chat query to FastAPI POST /chat if online, else local chatbot + logging."""
+    clean_history = [{"role": m["role"], "content": m["content"]} for m in history[-6:]]
+    if get_api_health() is not None:
+        resp = requests.post(
+            f"{API_URL}/chat",
+            json={
+                "message": message,
+                "history": clean_history,
+                "screening_context": screening_context,
+            },
+            timeout=25,
+        )
+        if resp.status_code != 200:
+            raise ValueError(resp.json().get("detail", "Chat API failed."))
+        return resp.json()
+
+    result = answer_help_query(
+        message=message,
+        history=clean_history,
+        screening_context=screening_context,
+    )
+    log_chat_interaction(result, user_message=message, source="streamlit:local-chat")
+    return result
+
+
+if "chat_messages" not in st.session_state:
+    st.session_state.chat_messages = []
+if "latest_screening_context" not in st.session_state:
+    st.session_state.latest_screening_context = None
+
+
 # --- Sidebar Navigation ---
 with st.sidebar:
     st.markdown("## 🎯 Resume Screener")
@@ -260,6 +298,7 @@ with st.sidebar:
             "📄 Analyze Resume",
             "🏆 Candidate Ranking",
             "📊 MLOps & Monitoring",
+            "💬 AI Help & Support",
         ],
     )
     st.divider()
@@ -278,6 +317,28 @@ with st.sidebar:
         st.success(f"🤖 LLM Active: `{llm_model}`")
     else:
         st.warning("🛡️ Fallback Mode: `hybrid_evidence_v2`")
+
+    with st.expander("💬 Quick AI Helper"):
+        quick_q = st.text_input("Ask a quick question", key="sidebar_quick_q", placeholder="e.g. How does evidence score work?")
+        if st.button("Ask Helper", key="sidebar_ask_btn", use_container_width=True) and quick_q.strip():
+            try:
+                ans = run_chat_query(
+                    quick_q.strip(),
+                    st.session_state.chat_messages,
+                    st.session_state.latest_screening_context,
+                )
+                st.session_state.chat_messages.append({"role": "user", "content": quick_q.strip()})
+                st.session_state.chat_messages.append(
+                    {
+                        "role": "assistant",
+                        "content": ans["reply"],
+                        "meta": f"{ans['chat_status']} ({ans['llm_model_name']}) • {ans['latency_ms']} ms",
+                    }
+                )
+                st.markdown(ans["reply"])
+                st.caption(f"Status: {ans['chat_status']} • {ans['latency_ms']} ms")
+            except Exception as exc:
+                st.error(f"Helper error: {exc}")
 
 
 # --- Page 1: Home ---
@@ -401,6 +462,7 @@ elif page == "📄 Analyze Resume":
                         pdf_filename=uploaded_pdf.name if uploaded_pdf else None,
                         resume_text=pasted_resume,
                     )
+                st.session_state.latest_screening_context = res
 
                 st.divider()
                 render_llm_mode_badge(
@@ -521,6 +583,7 @@ elif page == "🏆 Candidate Ranking":
             try:
                 with st.spinner(f"Processing {len(pdf_items)} resumes via batch ranking + LLM/Fallback..."):
                     batch_res = run_batch_ranking(pdf_items, ranking_jd)
+                st.session_state.latest_screening_context = batch_res
 
                 render_llm_mode_badge(
                     batch_res.get("llm_mode", "Fallback Mode"),
@@ -712,3 +775,87 @@ elif page == "📊 MLOps & Monitoring":
         st.dataframe(recent_df, use_container_width=True, hide_index=True)
     else:
         st.info("Screen a resume on the Analyze or Ranking tab to populate live MLOps & LLMOps logs.")
+
+    st.divider()
+    st.subheader("💬 AI Chatbot Telemetry (`logs/chat_logs.jsonl`)")
+    chat_mon = mon.get("chat_monitoring", {})
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Total Chat Queries", chat_mon.get("total_chats", 0))
+    c2.metric("Gemini / OpenAI Replies", chat_mon.get("gemini_chats_count", 0))
+    c3.metric("Fallback Replies", chat_mon.get("fallback_chats_count", 0))
+    c4.metric("Avg Chat Latency", f"{chat_mon.get('avg_chat_latency_ms', 0.0)} ms")
+    if chat_mon.get("recent_chats"):
+        st.dataframe(pd.DataFrame(chat_mon["recent_chats"]), use_container_width=True, hide_index=True)
+
+
+# --- Page 5: AI Help & Support Chatbot ---
+elif page == "💬 AI Help & Support":
+    st.title("💬 AI Help & Support Chatbot")
+    st.caption("Project-aware assistant backed by Gemini (`gemini-2.5-flash` / `3.5-flash-lite`) with automatic FAQ Fallback.")
+
+    ctx = st.session_state.latest_screening_context
+    top_left, top_right = st.columns([3, 1])
+    with top_left:
+        if ctx is None:
+            st.info("💡 Tip: Analyze a resume or run 10-Resume Batch Ranking first so I can also answer questions about your live results!")
+        elif "ranked_candidates" in ctx:
+            st.success(f"📌 Context Attached: Latest Batch Ranking ({ctx.get('processed_count', 0)} candidates)")
+        else:
+            st.success(f"📌 Context Attached: {ctx.get('candidate_name', 'Candidate')} ({ctx.get('match_percentage', 0)}%)")
+    with top_right:
+        if st.button("🗑️ Clear Chat", use_container_width=True):
+            st.session_state.chat_messages = []
+            st.rerun()
+
+    st.markdown("#### Quick Starter Questions")
+    starter_prompts = [
+        "How does Evidence-Backed Scoring work?",
+        "How to rank 10 resumes at once?",
+        "Explain MLOps & Skill Drift in this project",
+        "How can I improve my resume match score?",
+    ]
+    b1, b2 = st.columns(2)
+    b3, b4 = st.columns(2)
+    triggered_prompt = None
+    if b1.button(starter_prompts[0], use_container_width=True):
+        triggered_prompt = starter_prompts[0]
+    if b2.button(starter_prompts[1], use_container_width=True):
+        triggered_prompt = starter_prompts[1]
+    if b3.button(starter_prompts[2], use_container_width=True):
+        triggered_prompt = starter_prompts[2]
+    if b4.button(starter_prompts[3], use_container_width=True):
+        triggered_prompt = starter_prompts[3]
+
+    for msg in st.session_state.chat_messages:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+            if msg.get("meta"):
+                st.caption(msg["meta"])
+
+    user_input = st.chat_input("Ask anything about Resume Screener features, MLOps, or your latest result...")
+    active_query = triggered_prompt or user_input
+
+    if active_query:
+        st.session_state.chat_messages.append({"role": "user", "content": active_query})
+        with st.chat_message("user"):
+            st.markdown(active_query)
+
+        with st.chat_message("assistant"):
+            try:
+                with st.spinner("Thinking..."):
+                    chat_res = run_chat_query(
+                        active_query,
+                        st.session_state.chat_messages[:-1],
+                        st.session_state.latest_screening_context,
+                    )
+                meta_line = (
+                    f"Status: `{chat_res['chat_status']}` | Model: `{chat_res['llm_model_name']}` | "
+                    f"Latency: `{chat_res['latency_ms']} ms`"
+                )
+                st.markdown(chat_res["reply"])
+                st.caption(meta_line)
+                st.session_state.chat_messages.append(
+                    {"role": "assistant", "content": chat_res["reply"], "meta": meta_line}
+                )
+            except Exception as exc:
+                st.error(f"Chat error: {exc}")

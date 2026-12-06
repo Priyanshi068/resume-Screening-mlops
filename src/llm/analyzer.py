@@ -114,7 +114,12 @@ def build_structured_prompt(
     )
 
 
-def _call_gemini(prompt: str, api_key: str, model_name: str) -> tuple[str, str]:
+def _call_gemini(
+    prompt: str,
+    api_key: str,
+    model_name: str,
+    response_mime_type: str | None = "application/json",
+) -> tuple[str, str]:
     """Invoke Google Gemini via google-genai SDK, retrying on deprecated model 404."""
     from google import genai
     from google.genai import types
@@ -124,16 +129,17 @@ def _call_gemini(prompt: str, api_key: str, model_name: str) -> tuple[str, str]:
     if model_name != "gemini-3.5-flash-lite":
         candidates.append("gemini-3.5-flash-lite")
 
+    config_kwargs: Dict[str, Any] = {"temperature": 0.2}
+    if response_mime_type:
+        config_kwargs["response_mime_type"] = response_mime_type
+
     last_exc: Exception | None = None
     for candidate_model in candidates:
         try:
             response = client.models.generate_content(
                 model=candidate_model,
                 contents=prompt,
-                config=types.GenerateContentConfig(
-                    temperature=0.2,
-                    response_mime_type="application/json",
-                ),
+                config=types.GenerateContentConfig(**config_kwargs),
             )
             return (response.text or ""), candidate_model
         except Exception as exc:
@@ -150,6 +156,7 @@ def _call_openai_compatible(
     model_name: str,
     base_url: str,
     timeout: float,
+    json_mode: bool = True,
 ) -> str:
     """Invoke an OpenAI-compatible chat completions endpoint."""
     url = f"{base_url.rstrip('/')}/chat/completions"
@@ -157,15 +164,19 @@ def _call_openai_compatible(
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-    payload = {
+    payload: Dict[str, Any] = {
         "model": model_name,
         "temperature": 0.2,
         "messages": [
-            {"role": "system", "content": "Return valid JSON only."},
+            {
+                "role": "system",
+                "content": "Return valid JSON only." if json_mode else "You are a helpful AI assistant.",
+            },
             {"role": "user", "content": prompt},
         ],
-        "response_format": {"type": "json_object"},
     }
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
     resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
     resp.raise_for_status()
     data = resp.json()
