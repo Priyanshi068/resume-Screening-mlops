@@ -1,3 +1,9 @@
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+[project]
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "python-multipart",
+]
