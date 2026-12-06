@@ -52,7 +52,7 @@ docker compose up --build
 - Streamlit App: `http://localhost:8501`
 
 ## 5. Vercel Deployment (FastAPI + Web UI at `/`)
-1. Root `vercel.json` routes all requests to `api/main.py`, and `requirements.txt` / `pyproject.toml` include only slim runtime packages (`python-dotenv`, `fastapi`, `scikit-learn`, `PyPDF2`, `nltk`, `google-genai`).
+1. Vercel auto-detects `api/main.py` (FastAPI) without path-stripping `rewrites`, and `requirements.txt` / `pyproject.toml` include only slim runtime packages (`python-dotenv`, `fastapi`, `scikit-learn`, `PyPDF2`, `nltk`, `google-genai`).
 2. Add `GEMINI_API_KEY` in **Vercel Project Settings → Environment Variables** (optional — works in Fallback Mode without it).
 3. Push to GitHub (`git push origin main`) or run `vercel --prod`.
 
